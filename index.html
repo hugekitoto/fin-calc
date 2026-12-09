@@ -220,7 +220,8 @@ function syncRecurring() {
   return changed || draft.flows.length !== n;
 }
 function afterRecurringChange() { if (syncRecurring()) { dirty = true; setMsg('這個月的花費已更新，記得按儲存'); } renderAll(); }
-function setMsg(t, err) { const m = $('saveMsg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
+let msgTimer = 0;
+function setMsg(t, err) { const m = $('saveMsg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); clearTimeout(msgTimer); if (t && /✓/.test(t)) msgTimer = setTimeout(() => { if (m.textContent === t) m.textContent = ''; }, 3000); }
 
 function renderDisp() {
   $('mlabel').textContent = mname(month);
