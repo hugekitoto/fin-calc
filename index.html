@@ -40,7 +40,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .round:active{background:var(--line)}
 .mon b{font-weight:400;font-size:17px;min-width:7.4em;text-align:center}
 .gear{background:none;width:40px;height:40px;border:0;color:var(--muted);font-size:22px}
-.disp{flex:none;text-align:right;padding:6px 4px 8px}
+.disp{flex:none;text-align:right;padding:6px 0 8px}
+.dl,.expr,.big{padding-inline:4px}
 .dl{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
 .dl .draft{color:var(--accent)}
 .expr{font-size:17px;font-weight:300;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;font-variant-numeric:tabular-nums}
@@ -65,13 +66,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .row:last-of-type{border-bottom:0}
 .nm{background:transparent;border:0;font-size:15px;padding:6px 2px;width:100%}
 .nm::placeholder{color:#636366}
+.nmw small{display:block;font-size:10.5px;color:var(--accent);margin:-4px 0 0 2px}
 .amt{display:flex;align-items:center;background:var(--surface-2);border-radius:999px;padding:0 10px 0 4px}
 .amt input{width:100%;background:transparent;border:0;text-align:right;font-size:19px;font-weight:300;padding:6px 4px;font-variant-numeric:tabular-nums}
 .amt input::placeholder{color:#636366}
 .amt input:focus-visible{outline:none}
 .amt:focus-within{box-shadow:0 0 0 2px var(--accent)}
 .amt i{font-style:normal;font-size:11px;color:var(--muted)}
-.chip{border:0;border-radius:999px;background:var(--line);font-size:12px;padding:6px 9px;min-height:34px;white-space:nowrap}
+.chip{border:0;border-radius:999px;background:var(--line);font-size:12px;padding:6px 6px;min-height:34px;min-width:4.8em;text-align:center;white-space:nowrap}
 .chip.on{background:var(--accent);font-weight:600}
 .x{border:0;background:none;color:var(--muted);font-size:15px;min-height:34px;padding:0 2px}
 .add{display:block;width:100%;margin-top:8px;border:0;border-radius:999px;background:var(--surface-2);color:var(--accent);font-weight:600;height:40px}
@@ -88,10 +90,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .fig{position:relative;height:100%;min-height:160px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:4px}
-.savebar{flex:none;display:flex;align-items:center;gap:10px;margin-top:8px}
-.save{flex:1;height:54px;border:0;border-radius:999px;background:var(--accent);font-size:18px;font-weight:600}
+.savebar{flex:none;position:relative;margin-top:8px}
+.save{display:block;width:100%;height:54px;border:0;border-radius:999px;background:var(--accent);font-size:18px;font-weight:600}
 .save:disabled{opacity:.6}
-.msg{font-size:12px;color:var(--muted);max-width:44%;text-align:right;line-height:1.3}
+.msg{position:absolute;right:12px;bottom:100%;margin-bottom:4px;font-size:12px;color:var(--muted);background:var(--bg);border-radius:8px;padding:2px 8px;line-height:1.3;max-width:calc(100% - 24px);pointer-events:none}
+.msg:empty{display:none}
 .msg.err{color:var(--bad);font-weight:600}
 .sheet{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:inherit;z-index:10}
 .sheet[hidden]{display:none}
@@ -104,7 +107,9 @@ svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--su
 .list tr:first-child td{border-top:0}
 .list td.r{text-align:right;white-space:nowrap}
 .list .amt{width:8.5em;margin-left:auto}
-.btn{border:0;border-radius:999px;background:var(--surface-2);padding:9px 16px;min-height:42px;font-size:14px;font-weight:600}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;border:0;border-radius:999px;background:var(--surface-2);padding:9px 16px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns .btn{margin-top:8px}
 .btn.pri{background:var(--accent)}
 .btn.bad{color:var(--bad)}
 .foot{font-size:11px;color:var(--muted);margin:4px 2px}
@@ -115,6 +120,7 @@ svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--su
 
 <div class="app">
   <div class="bar">
+    <span class="gear" aria-hidden="true"></span>
     <div class="mon"><button class="round" id="mprev" aria-label="上個月">‹</button><b id="mlabel">—</b><button class="round" id="mnext" aria-label="下個月">›</button></div>
     <button class="gear" id="openSet" aria-label="設定">⚙︎</button>
   </div>
@@ -127,7 +133,7 @@ svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--su
 
   <div class="pane" id="p-inc"><div id="incList"></div><button class="add" id="addInc">＋ 加一筆收入</button></div>
   <div class="pane" id="p-exp" hidden><div id="expList"></div><button class="add" id="addExp">＋ 加一筆花費</button>
-    <p class="hint">買股票、還貸款本金、繳卡費不算花費。「必要」= 沒收入時還是得付的錢。</p></div>
+    <p class="hint">這裡是這個月<b>所有</b>花費。標「每月固定」的已自動帶入；餐費、購物等其他花費按「＋」自己加。<br>買股票、還貸款本金、繳卡費不算花費。「必要」= 沒收入時還是得付的錢。</p></div>
   <div class="pane" id="p-acc" hidden><div id="accList"></div><div class="quick" id="quick"></div>
     <form class="newacc" id="accForm" hidden>
       <input id="aName" placeholder="名稱，例：郵局" aria-label="帳戶名稱">
@@ -144,7 +150,7 @@ svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--su
     <div class="body">
       <div class="box"><h3>每月固定項目</h3><table class="list"><tbody id="recBody"></tbody></table>
         <p class="hint">新的月份會自動帶入。每週項目月額 = 每週 × 52 ÷ 12。</p>
-        <button class="btn" id="saveRec">儲存固定項目</button> <span class="hint" id="recMsg"></span></div>
+        <button class="btn" id="saveRec">儲存固定項目</button><p class="hint" id="recMsg"></p></div>
       <div class="box"><h3>新增固定項目</h3>
         <form class="newacc" id="recForm">
           <input id="rName" placeholder="名稱，例：房租" aria-label="固定項目名稱">
@@ -156,7 +162,7 @@ svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--su
       <div class="box"><h3>帳戶管理</h3><table class="list"><tbody id="accBody"></tbody></table></div>
       <div class="box"><h3>備份與搬家</h3>
         <p class="hint" style="margin-top:0">資料只存在這支手機。建議每個月按一次「備份」，把檔案存到「檔案」App 或 iCloud。</p>
-        <button class="btn" id="export">備份（下載資料檔）</button> <label class="btn" for="importFile" style="display:inline-block">匯入資料檔</label>
+        <div class="btns"><button class="btn" id="export">備份</button><label class="btn" for="importFile">匯入</label></div>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
         <p class="hint" id="dataMsg"></p>
         <button class="btn bad" id="delMonth">刪除這個月</button></div>
@@ -257,7 +263,7 @@ function flowRow(f, i) {
   const tog = f.type === 'expense'
     ? '<button class="chip' + (f.essential ? ' on' : '') + '" data-ess="' + i + '">' + (f.essential ? '必要' : '非必要') + '</button>'
     : '<button class="chip' + (f.group === '非經常' ? '' : ' on') + '" data-reg="' + i + '">' + (f.group === '非經常' ? '偶爾' : '每月') + '</button>';
-  return '<div class="row"><input class="nm" data-i="' + i + '" data-f="category" value="' + esc(f.category) + '" placeholder="' + (f.type === 'income' ? '例：獎金' : '例：餐費') + '" aria-label="項目名稱">' +
+  return '<div class="row"><div class="nmw"><input class="nm" data-i="' + i + '" data-f="category" value="' + esc(f.category) + '" placeholder="' + (f.type === 'income' ? '例：獎金' : '例：餐費') + '" aria-label="項目名稱">' + (f.recurring_id ? '<small>每月固定</small>' : '') + '</div>' +
     amt('data-i="' + i + '" data-f="amount"', f.amount, (f.category || '這筆') + ' 金額') + tog + '<button class="x" data-del="' + i + '" aria-label="刪除這筆">✕</button></div>';
 }
 function renderFlows() {
@@ -267,7 +273,7 @@ function renderFlows() {
 }
 function renderSettings() {
   $('recBody').innerHTML = S.recurring.map((r, i) => '<tr><td>' + esc(r.name) + '<div class="hint" style="margin:0">' + (r.type === 'income' ? '收入' : '花費') + '・' + (r.freq === 'weekly' ? '每週，月額 ' + fmt(E.weeklyToMonthly(r.amount)) : '每月') + '</div></td>' +
-    '<td class="r">' + amt('data-r="' + i + '"', r.amount, r.name + ' 金額') + '</td></tr>').join('') || '<tr><td class="empty">沒有固定項目</td></tr>';
+    '<td class="r">' + amt('data-r="' + i + '"', r.amount, r.name + ' 金額') + '</td><td class="r" style="width:1%"><button class="' + (rdelArm === i ? 'chip on' : 'x') + '" data-rdel="' + i + '" aria-label="刪除 ' + esc(r.name) + '">' + (rdelArm === i ? '刪除？' : '✕') + '</button></td></tr>').join('') || '<tr><td class="empty">沒有固定項目</td></tr>';
   $('accBody').innerHTML = S.accounts.map((a, i) => '<tr><td>' + esc(a.name) + '<div class="hint" style="margin:0">' + esc(KIND[a.kind]) + '・從 ' + esc(mname(a.opened_month || BASE)) + (a.archived_month ? ' 到 ' + esc(mname(a.archived_month)) + ' 前' : '') + '</div></td><td class="r">' +
     (a.archived_month ? '已停用' : '<button class="chip" data-arch="' + i + '">從這個月起不用</button>') + '</td></tr>').join('') || '<tr><td class="empty">還沒有帳戶</td></tr>';
 }
@@ -293,6 +299,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.ess) { const f = draft.flows[+t.dataset.ess]; f.essential = !f.essential; dirty = true; renderFlows(); recalc(); }
   else if (t.dataset.reg) { const f = draft.flows[+t.dataset.reg]; f.group = f.group === '非經常' ? '經常' : '非經常'; dirty = true; renderFlows(); recalc(); }
   else if (t.dataset.arch) archive(+t.dataset.arch);
+  else if (t.dataset.rdel) delRecurring(+t.dataset.rdel);
   else if (t.dataset.preset) addAccount(t.dataset.preset, t.dataset.kind);
   else if (t.id === 'otherAcc') { $('accForm').hidden = false; $('aName').focus(); }
 });
@@ -336,6 +343,16 @@ async function addAccount(name, kind) {
   try { await write('fin/accounts', { list }); S.accounts = list; $('accForm').hidden = true; $('aName').value = ''; renderAll(); } catch (err) { setMsg('帳戶沒存成功', true); }
 }
 $('accForm').onsubmit = e => { e.preventDefault(); addAccount($('aName').value, $('aKind').value); };
+let rdelArm = -1;
+async function delRecurring(i) {
+  if (rdelArm !== i) { rdelArm = i; renderSettings(); $('recMsg').textContent = '再按一次「刪除？」確認。已存過的月份不受影響。'; return; }
+  const it = S.recurring[i]; rdelArm = -1;
+  try {
+    await write('fin/recurring', { items: S.recurring.filter((_, k) => k !== i) });
+    if (!S.months[month]) draft.flows = draft.flows.filter(f => f.recurring_id !== it.id);   // 還沒存的這個月，一起拿掉自動帶入的那筆
+    renderAll(); $('recMsg').textContent = '已刪除「' + it.name + '」';
+  } catch (e) { $('recMsg').textContent = '刪除失敗'; }
+}
 async function archive(i) {
   const list = S.accounts.map((a, k) => k === i ? Object.assign({}, a, { archived_month: month }) : a);
   try { await write('fin/accounts', { list }); S.accounts = list; renderAll(); } catch (err) {}
