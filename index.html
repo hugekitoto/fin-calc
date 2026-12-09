@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>財務計算機</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="財務計算機">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE work tool styled after the user's phone calculator app
+   IDEA a pocket calculator: one fixed screen, black body, dark grey round keys, orange keys, thin white digits
+   PICTURE the display: this month's sum written as an expression, the answer in huge thin digits
+   COLOUR fixed night palette: black, greys #1c1c1e/#2c2c2e/#3a3a3c, orange #f47c20, white ink, red only for problems
+   TYPE system sans (SF on Apple), light weight for digits
+   LAYOUT one screen, no page scroll: month bar / display / tab keys / pane (scrolls inside only if a list is long) / save key; on desktop a centred phone-width column */
+:root{
+  --bg:#000000; --surface:#1c1c1e; --surface-2:#2c2c2e; --line:#3a3a3c;
+  --ink:#ffffff; --muted:#a1a1a6; --accent:#f47c20; --accent-soft:rgba(244,124,32,.16);
+  --bad:#ff453a; --bad-soft:rgba(255,69,58,.16); --spend:#8e8e93;
+  --f:-apple-system,"SF Pro Display","Helvetica Neue","Noto Sans TC",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+body{color:var(--ink);font:15px/1.5 var(--f);-webkit-text-size-adjust:100%}
+.app{position:relative;height:100%;height:100dvh;max-width:460px;margin:0 auto;display:flex;flex-direction:column;
+  padding:calc(8px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+button,input,select{font:inherit;color:var(--ink)}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mon{display:flex;align-items:center;gap:6px}
+.round{width:40px;height:40px;border-radius:50%;border:0;background:var(--surface-2);font-size:20px;display:grid;place-items:center}
+.round:active{background:var(--line)}
+.mon b{font-weight:400;font-size:17px;min-width:7.4em;text-align:center}
+.gear{background:none;width:40px;height:40px;border:0;color:var(--muted);font-size:22px}
+.disp{flex:none;text-align:right;padding:6px 4px 8px}
+.dl{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.dl .draft{color:var(--accent)}
+.expr{font-size:17px;font-weight:300;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;font-variant-numeric:tabular-nums}
+.expr span{direction:ltr;unicode-bidi:bidi-override}
+.big{font-size:clamp(52px,18vw,84px);font-weight:200;line-height:1.02;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:16px;color:var(--muted);margin-left:4px;letter-spacing:0}
+.big.neg{color:var(--bad)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;text-align:left}
+.facts div{background:var(--surface);border-radius:14px;padding:6px 10px}
+.facts span{display:block;font-size:11px;color:var(--muted)}
+.facts b{font-weight:300;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.facts b small{font-size:11px;color:var(--muted);margin-left:2px}
+.say{margin-top:6px;font-size:12.5px;text-align:left;border-radius:12px;padding:6px 10px;background:var(--surface);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.say.bad{background:var(--bad-soft);color:var(--ink)}
+.say.ok{background:var(--accent-soft);color:var(--ink)}
+.tabs{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 8px}
+.tabs button{border:0;border-radius:999px;background:var(--surface-2);height:44px;font-size:15px}
+.tabs button.on{background:var(--accent);font-weight:600}
+.pane{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--surface);border-radius:22px;padding:10px 12px}
+.pane[hidden]{display:none!important}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 7.6em auto auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.row:last-of-type{border-bottom:0}
+.nm{background:transparent;border:0;font-size:15px;padding:6px 2px;width:100%}
+.nm::placeholder{color:#636366}
+.amt{display:flex;align-items:center;background:var(--surface-2);border-radius:999px;padding:0 10px 0 4px}
+.amt input{width:100%;background:transparent;border:0;text-align:right;font-size:19px;font-weight:300;padding:6px 4px;font-variant-numeric:tabular-nums}
+.amt input::placeholder{color:#636366}
+.amt input:focus-visible{outline:none}
+.amt:focus-within{box-shadow:0 0 0 2px var(--accent)}
+.amt i{font-style:normal;font-size:11px;color:var(--muted)}
+.chip{border:0;border-radius:999px;background:var(--line);font-size:12px;padding:6px 9px;min-height:34px;white-space:nowrap}
+.chip.on{background:var(--accent);font-weight:600}
+.x{border:0;background:none;color:var(--muted);font-size:15px;min-height:34px;padding:0 2px}
+.add{display:block;width:100%;margin-top:8px;border:0;border-radius:999px;background:var(--surface-2);color:var(--accent);font-weight:600;height:40px}
+.hint{font-size:11.5px;color:var(--muted);margin:6px 2px 0;line-height:1.45}
+.acc{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:4px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.acc .n{font-size:15px}
+.acc .n small{display:block;font-size:11px;color:var(--muted)}
+.acc .sub{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:8px;align-items:center;font-size:11.5px;color:var(--muted)}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.newacc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px}
+.newacc input,.newacc select{background:var(--surface-2);border:0;border-radius:999px;padding:8px 12px;min-height:40px;font-size:14px}
+.newacc button{grid-column:1/-1}
+.empty{font-size:13px;color:var(--muted);padding:8px 2px}
+.fig{position:relative;height:100%;min-height:160px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:11px var(--f);fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.savebar{flex:none;display:flex;align-items:center;gap:10px;margin-top:8px}
+.save{flex:1;height:54px;border:0;border-radius:999px;background:var(--accent);font-size:18px;font-weight:600}
+.save:disabled{opacity:.6}
+.msg{font-size:12px;color:var(--muted);max-width:44%;text-align:right;line-height:1.3}
+.msg.err{color:var(--bad);font-weight:600}
+.sheet{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:inherit;z-index:10}
+.sheet[hidden]{display:none}
+.sheet .body{flex:1;min-height:0;overflow:auto;display:grid;gap:10px;align-content:start;margin-top:8px}
+.sheet h2{font-size:18px;font-weight:600;margin:0}
+.box{background:var(--surface);border-radius:20px;padding:12px 14px}
+.box h3{font-size:14px;margin:0 0 6px;font-weight:600}
+.list{width:100%;border-collapse:collapse;font-size:14px}
+.list td{padding:7px 0;border-top:1px solid var(--line);vertical-align:middle}
+.list tr:first-child td{border-top:0}
+.list td.r{text-align:right;white-space:nowrap}
+.list .amt{width:8.5em;margin-left:auto}
+.btn{border:0;border-radius:999px;background:var(--surface-2);padding:9px 16px;min-height:42px;font-size:14px;font-weight:600}
+.btn.pri{background:var(--accent)}
+.btn.bad{color:var(--bad)}
+.foot{font-size:11px;color:var(--muted);margin:4px 2px}
+@media(max-height:680px){.facts{display:none}.big{font-size:clamp(46px,15vw,64px)}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="bar">
+    <div class="mon"><button class="round" id="mprev" aria-label="上個月">‹</button><b id="mlabel">—</b><button class="round" id="mnext" aria-label="下個月">›</button></div>
+    <button class="gear" id="openSet" aria-label="設定">⚙︎</button>
+  </div>
+
+  <div class="disp" id="disp"></div>
+
+  <div class="tabs" role="tablist">
+    <button data-tab="inc" class="on">收入</button><button data-tab="exp">花費</button><button data-tab="acc">帳戶</button><button data-tab="trend">走勢</button>
+  </div>
+
+  <div class="pane" id="p-inc"><div id="incList"></div><button class="add" id="addInc">＋ 加一筆收入</button></div>
+  <div class="pane" id="p-exp" hidden><div id="expList"></div><button class="add" id="addExp">＋ 加一筆花費</button>
+    <p class="hint">買股票、還貸款本金、繳卡費不算花費。「必要」= 沒收入時還是得付的錢。</p></div>
+  <div class="pane" id="p-acc" hidden><div id="accList"></div><div class="quick" id="quick"></div>
+    <form class="newacc" id="accForm" hidden>
+      <input id="aName" placeholder="名稱，例：郵局" aria-label="帳戶名稱">
+      <select id="aKind" aria-label="帳戶種類"><option value="cash">存款</option><option value="invest">投資</option><option value="property">房子、車子</option><option value="liability">欠款</option></select>
+      <button class="btn pri" type="submit">加入帳戶</button>
+    </form>
+    <p class="hint">填月底餘額，看網銀或證券 App。欠款填還欠多少。</p></div>
+  <div class="pane" id="p-trend" hidden><div class="fig" id="trend"><svg></svg></div></div>
+
+  <div class="savebar"><button class="save" id="save">儲存這個月</button><span class="msg" id="saveMsg"></span></div>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="bar"><h2>設定</h2><button class="round" id="closeSet" aria-label="關閉">✕</button></div>
+    <div class="body">
+      <div class="box"><h3>每月固定項目</h3><table class="list"><tbody id="recBody"></tbody></table>
+        <p class="hint">新的月份會自動帶入。每週項目月額 = 每週 × 52 ÷ 12。</p>
+        <button class="btn" id="saveRec">儲存固定項目</button> <span class="hint" id="recMsg"></span></div>
+      <div class="box"><h3>新增固定項目</h3>
+        <form class="newacc" id="recForm">
+          <input id="rName" placeholder="名稱，例：房租" aria-label="固定項目名稱">
+          <div class="amt"><input id="rAmt" inputmode="numeric" placeholder="0" aria-label="金額"><i>元</i></div>
+          <select id="rType" aria-label="收入或花費"><option value="expense">花費</option><option value="income">收入</option></select>
+          <select id="rFreq" aria-label="頻率"><option value="monthly">每月</option><option value="weekly">每週</option></select>
+          <button class="btn pri" type="submit">加入固定項目</button>
+        </form></div>
+      <div class="box"><h3>帳戶管理</h3><table class="list"><tbody id="accBody"></tbody></table></div>
+      <div class="box"><h3>備份與搬家</h3>
+        <p class="hint" style="margin-top:0">資料只存在這支手機。建議每個月按一次「備份」，把檔案存到「檔案」App 或 iCloud。</p>
+        <button class="btn" id="export">備份（下載資料檔）</button> <label class="btn" for="importFile" style="display:inline-block">匯入資料檔</label>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <p class="hint" id="dataMsg"></p>
+        <button class="btn bad" id="delMonth">刪除這個月</button></div>
+      <p class="foot">只計算你填的數字，不提供投資買賣建議。</p>
+    </div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+</body>
+</html>
+<script>
+{
+const E = window.FinEngine;
+const KIND = { cash: '存款', invest: '投資', property: '房子、車子', other_asset: '其他資產', liability: '欠款' };
+const VALK = ['invest', 'property', 'other_asset'];
+const BASE = '2026-10';
+const NOW = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = v => v === null || v === undefined || Number.isNaN(v) ? '—' : Math.round(v).toLocaleString('zh-TW');
+const mname = m => { const [y, mo] = m.split('-'); return y + ' 年 ' + Number(mo) + ' 月'; };
+const num = v => { const s = String(v ?? '').replace(/[,\s]/g, ''); return s === '' ? null : Number(s); };
+
+let db = null, S = { accounts: [], recurring: [], months: {} }, month = BASE, draft = null, dirty = false, delArm = false, leaveArm = false, recLoaded = false, tab = 'inc';
+
+function monthsRange() {
+  const ks = Object.keys(S.months).sort(); let last = ks.length ? ks[ks.length - 1] : BASE; if (NOW > last) last = NOW;
+  const out = []; for (let m = BASE; m <= last; m = E.addMonths(m, 1)) out.push(m); return out;
+}
+const activeAcc = () => S.accounts.filter(a => (!a.opened_month || month >= a.opened_month) && (!a.archived_month || month < a.archived_month));
+function live() {
+  const months = Object.assign({}, S.months), bal = {};
+  for (const a of activeAcc()) { const b = draft.balances[a.id]; bal[a.id] = b && b.balance !== null && b.balance !== undefined ? b : { balance: null, status: 'missing' }; }
+  months[month] = { balances: bal, flows: draft.flows.filter(f => Number(f.amount) > 0) };
+  return { accounts: S.accounts, months };
+}
+function loadDraft() {
+  const r = S.months[month];
+  draft = r ? JSON.parse(JSON.stringify({ balances: r.balances || {}, flows: r.flows || [] })) : { balances: {}, flows: E.recurringFor(S.recurring, month) };
+  dirty = false; delArm = false; leaveArm = false; setMsg('');
+}
+function setMsg(t, err) { const m = $('saveMsg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
+
+function renderDisp() {
+  $('mlabel').textContent = mname(month);
+  const s = E.monthSummary(live(), month), hasAcc = activeAcc().length > 0;
+  const save = s.surplus ?? 0;
+  const ex = [fmt(s.income)].concat(draft.flows.filter(f => f.type === 'expense' && Number(f.amount) > 0).map(f => fmt(Number(f.amount)))).join(' − ') + ' =';
+  const nw = hasAcc && s.complete ? fmt(s.nw) : '—';
+  const emg = hasAcc && s.emergencyMonths !== null ? s.emergencyMonths.toFixed(1) : '—';
+  let a;
+  if (!hasAcc) a = ['', '到「帳戶」加入銀行、證券戶、信用卡，填月底餘額，就能算總資產。'];
+  else if (s.status === 'base') a = ['', '第一個月是起點。下個月存完，就看得出總資產怎麼變。'];
+  else if (s.status === 'no_prev') a = ['bad', '上個月沒存，看不出總資產變化。可以切回上個月補填。'];
+  else if (s.status === 'incomplete' || s.status === 'prev_incomplete') a = ['', '帳戶月底餘額填齊後，會算出總資產比上個月多或少。'];
+  else if (s.residualFlag) a = ['bad', '總資產' + (s.dNW >= 0 ? '多 ' : '少 ') + fmt(Math.abs(s.dNW)) + '，有 ' + fmt(Math.abs(s.residual)) + ' 對不上：可能漏記一筆' + (s.residual > 0 ? '收入' : '花費') + '，或買賣股票沒填。'];
+  else a = ['ok', '總資產' + (s.dNW >= 0 ? '多 ' : '少 ') + fmt(Math.abs(s.dNW)) + ' = 存下 ' + fmt(s.surplus) + (s.valuation ? (s.valuation >= 0 ? ' ＋ 投資漲 ' : ' − 投資跌 ') + fmt(Math.abs(s.valuation)) : '') + '，帳對得上。'];
+  if (s.warnings && s.warnings.length) a = ['bad', '有存款或投資帳戶填了負數，請確認。'];
+  $('disp').innerHTML = '<div class="dl"><span>' + (dirty || !S.months[month] ? '<span class="draft">試算中・還沒儲存</span>' : '已儲存') + '</span><span>' + (save < 0 ? '這個月花超過' : '這個月存下') + '</span></div>' +
+    '<div class="expr"><span>' + esc(ex) + '</span></div>' +
+    '<div class="big' + (save < 0 ? ' neg' : '') + '">' + (save < 0 ? '−' : '') + fmt(Math.abs(save)) + '<small>元</small></div>' +
+    '<div class="facts"><div><span>總資產</span><b>' + esc(nw) + '</b></div><div><span>存下比例</span><b>' + (s.savingsRate === null ? '—' : Math.round(s.savingsRate * 100) + '<small>%</small>') + '</b></div><div><span>沒收入可撐</span><b>' + esc(emg) + (emg === '—' ? '' : '<small>個月</small>') + '</b></div></div>' +
+    '<div class="say ' + a[0] + '">' + esc(a[1]) + '</div>';
+}
+
+const trendBox = $('trend'), trendSvg = trendBox.querySelector('svg');
+function drawTrend() {
+  const W = trendBox.clientWidth, H = trendBox.clientHeight; if (!W || !H) return;
+  const L0 = live();
+  const pts = S.accounts.length ? Object.keys(L0.months).sort().map(m => [m, E.monthSummary(L0, m)]).filter(([, s]) => s.complete && s.status !== 'empty') : [];
+  if (!pts.length) { trendSvg.innerHTML = '<text x="' + W / 2 + '" y="' + H / 2 + '" text-anchor="middle">填好帳戶餘額後會畫出總資產</text>'; return; }
+  const L = 62, R = 14, T = 14, B = 24, vs = pts.map(p => p[1].nw);
+  let lo = Math.min(0, ...vs), hi = Math.max(...vs); if (hi - lo < 3000) hi = lo + Math.max(3000, Math.abs(hi) * 0.2);
+  const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 3 || 1))); hi = Math.ceil(hi / step) * step;
+  const x = i => L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1)), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let d = 'M' + x(0) + ' ' + y(vs[0]); for (let i = 1; i < pts.length; i++) d += 'L' + x(i) + ' ' + y(vs[i]);
+  let g = ''; for (let k = 0; k <= 3; k++) { const v = lo + (hi - lo) * k / 3; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + esc(fmt(v)) + '</text>'; }
+  const every = Math.max(1, Math.ceil(pts.length / 5));
+  const lab = pts.map((p, i) => i % every ? '' : '<text x="' + x(i) + '" y="' + (H - 5) + '" text-anchor="middle">' + esc(Number(p[0].slice(5)) + '月') + '</text>').join('');
+  const dots = pts.map((p, i) => '<circle cx="' + x(i) + '" cy="' + y(vs[i]) + '" r="' + (p[0] === month ? 6 : 4) + '" fill="var(--accent)"/>').join('');
+  trendSvg.innerHTML = g + '<path d="' + d + 'L' + x(pts.length - 1) + ' ' + y(lo) + 'L' + x(0) + ' ' + y(lo) + 'Z" fill="var(--accent-soft)"/><path d="' + d + '" fill="none" stroke="var(--accent)" stroke-width="3"/>' + dots + lab;
+}
+const trendRO = new ResizeObserver(drawTrend); trendRO.observe(trendBox);
+
+const amt = (attrs, val, label) => '<label class="amt"><input inputmode="numeric" ' + attrs + ' value="' + esc(val ?? '') + '" placeholder="0" aria-label="' + esc(label) + '"><i>元</i></label>';
+function renderAccounts() {
+  $('accList').innerHTML = activeAcc().map(a => {
+    const b = draft.balances[a.id] || {};
+    let h = '<div class="acc"><span class="n">' + esc(a.name) + '<small>' + esc(KIND[a.kind]) + (a.kind === 'liability' ? '・還欠多少' : '・月底餘額') + '</small></span>' + amt('data-b="' + esc(a.id) + '" data-f="balance"', b.balance, a.name + ' 月底餘額');
+    if (VALK.includes(a.kind)) h += '<div class="sub"><span>這個月買進＋／賣出−（沒有就空著）</span>' + amt('data-b="' + esc(a.id) + '" data-f="net_in"', b.net_in, a.name + ' 本月買進或賣出') + '</div>';
+    return h + '</div>';
+  }).join('') || '<p class="empty">還沒有帳戶，點下面按鈕加入。</p>';
+  const presets = [['銀行存款', 'cash'], ['證券戶', 'invest'], ['信用卡', 'liability'], ['貸款', 'liability']].filter(([n]) => !S.accounts.some(a => a.name === n && !a.archived_month));
+  $('quick').innerHTML = presets.map(([n, k]) => '<button class="chip" data-preset="' + esc(n) + '" data-kind="' + k + '">＋ ' + esc(n) + '</button>').join('') + '<button class="chip" id="otherAcc">＋ 其他</button>';
+}
+function flowRow(f, i) {
+  const tog = f.type === 'expense'
+    ? '<button class="chip' + (f.essential ? ' on' : '') + '" data-ess="' + i + '">' + (f.essential ? '必要' : '非必要') + '</button>'
+    : '<button class="chip' + (f.group === '非經常' ? '' : ' on') + '" data-reg="' + i + '">' + (f.group === '非經常' ? '偶爾' : '每月') + '</button>';
+  return '<div class="row"><input class="nm" data-i="' + i + '" data-f="category" value="' + esc(f.category) + '" placeholder="' + (f.type === 'income' ? '例：獎金' : '例：餐費') + '" aria-label="項目名稱">' +
+    amt('data-i="' + i + '" data-f="amount"', f.amount, (f.category || '這筆') + ' 金額') + tog + '<button class="x" data-del="' + i + '" aria-label="刪除這筆">✕</button></div>';
+}
+function renderFlows() {
+  const inc = [], exp = []; draft.flows.forEach((f, i) => (f.type === 'income' ? inc : exp).push(flowRow(f, i)));
+  $('incList').innerHTML = inc.join('') || '<p class="empty">沒有收入</p>';
+  $('expList').innerHTML = exp.join('') || '<p class="empty">沒有花費</p>';
+}
+function renderSettings() {
+  $('recBody').innerHTML = S.recurring.map((r, i) => '<tr><td>' + esc(r.name) + '<div class="hint" style="margin:0">' + (r.type === 'income' ? '收入' : '花費') + '・' + (r.freq === 'weekly' ? '每週，月額 ' + fmt(E.weeklyToMonthly(r.amount)) : '每月') + '</div></td>' +
+    '<td class="r">' + amt('data-r="' + i + '"', r.amount, r.name + ' 金額') + '</td></tr>').join('') || '<tr><td class="empty">沒有固定項目</td></tr>';
+  $('accBody').innerHTML = S.accounts.map((a, i) => '<tr><td>' + esc(a.name) + '<div class="hint" style="margin:0">' + esc(KIND[a.kind]) + '・從 ' + esc(mname(a.opened_month || BASE)) + (a.archived_month ? ' 到 ' + esc(mname(a.archived_month)) + ' 前' : '') + '</div></td><td class="r">' +
+    (a.archived_month ? '已停用' : '<button class="chip" data-arch="' + i + '">從這個月起不用</button>') + '</td></tr>').join('') || '<tr><td class="empty">還沒有帳戶</td></tr>';
+}
+function recalc() { renderDisp(); if (tab === 'trend') drawTrend(); }
+function renderAll() { renderAccounts(); renderFlows(); renderSettings(); recalc(); }
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  for (const k of ['inc', 'exp', 'acc', 'trend']) $('p-' + k).hidden = k !== t;
+  if (t === 'trend') requestAnimationFrame(drawTrend);
+}
+
+document.addEventListener('input', e => {
+  const t = e.target, f = t.dataset.f;
+  if (t.dataset.b) { const b = draft.balances[t.dataset.b] = draft.balances[t.dataset.b] || {}; b[f] = num(t.value); b.status = b.balance === null || b.balance === undefined ? 'missing' : 'confirmed'; dirty = true; recalc(); }
+  else if (t.dataset.i) { const x = draft.flows[+t.dataset.i]; x[f] = f === 'amount' ? num(t.value) : t.value; x.status = 'confirmed'; dirty = true; recalc(); }
+  else if (t.dataset.r) { S.recurring[+t.dataset.r].amount = num(t.value) || 0; $('recMsg').textContent = '還沒存'; }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tab) showTab(t.dataset.tab);
+  else if (t.dataset.del) { draft.flows.splice(+t.dataset.del, 1); dirty = true; renderFlows(); recalc(); }
+  else if (t.dataset.ess) { const f = draft.flows[+t.dataset.ess]; f.essential = !f.essential; dirty = true; renderFlows(); recalc(); }
+  else if (t.dataset.reg) { const f = draft.flows[+t.dataset.reg]; f.group = f.group === '非經常' ? '經常' : '非經常'; dirty = true; renderFlows(); recalc(); }
+  else if (t.dataset.arch) archive(+t.dataset.arch);
+  else if (t.dataset.preset) addAccount(t.dataset.preset, t.dataset.kind);
+  else if (t.id === 'otherAcc') { $('accForm').hidden = false; $('aName').focus(); }
+});
+$('openSet').onclick = () => { renderSettings(); $('sheet').hidden = false; };
+$('closeSet').onclick = () => { $('sheet').hidden = true; };
+$('mprev').onclick = () => go(-1); $('mnext').onclick = () => go(1);
+function go(k) {
+  const r = monthsRange(), i = r.indexOf(month) + k; if (i < 0 || i >= r.length) return;
+  if (dirty && !leaveArm) { leaveArm = true; setMsg('還沒存！再按一次會放棄修改', true); return; }
+  month = r[i]; loadDraft(); renderAll();
+}
+$('addInc').onclick = () => { draft.flows.push({ type: 'income', group: '經常', category: '', amount: null, status: 'confirmed' }); dirty = true; renderFlows(); recalc(); focusLast('incList'); };
+$('addExp').onclick = () => { draft.flows.push({ type: 'expense', group: '變動', category: '', essential: true, amount: null, status: 'confirmed' }); dirty = true; renderFlows(); recalc(); focusLast('expList'); };
+function focusLast(id) { const ins = $(id).querySelectorAll('.nm'); if (ins.length) ins[ins.length - 1].focus(); }
+
+// 本機儲存：整份資料存在這支手機的 localStorage（不傳到任何伺服器）
+const KEY = 'fin.v1';
+function persist() { localStorage.setItem(KEY, JSON.stringify({ v: 1, accounts: S.accounts, recurring: S.recurring, months: S.months })); }
+async function write(path, body) {
+  const prev = JSON.stringify(S);
+  if (path === 'fin/accounts') S.accounts = body.list;
+  else if (path === 'fin/recurring') S.recurring = body.items;
+  else if (path.startsWith('months/')) S.months[path.slice(7)] = body;
+  try { persist(); } catch (e) { S = JSON.parse(prev); throw { code: '手機空間不足或無法寫入' }; }
+}
+$('save').onclick = async () => {
+  const bad = draft.flows.find(f => (Number(f.amount) > 0 && !String(f.category || '').trim()) || (f.amount !== null && f.amount !== undefined && !(Number(f.amount) >= 0)));
+  if (bad) { setMsg('有一筆有金額沒名稱', true); return; }
+  const flows = draft.flows.filter(f => Number(f.amount) > 0);
+  const balances = Object.assign({}, draft.balances); for (const a of activeAcc()) if (!balances[a.id]) balances[a.id] = { balance: null, status: 'missing' };
+  const now = new Date().toISOString(), old = S.months[month];
+  const body = { balances, flows, created_at: (old && old.created_at) || now, updated_at: now };
+  try { $('save').disabled = true; await write('months/' + month, body); S.months[month] = body; draft.flows = JSON.parse(JSON.stringify(flows)); dirty = false; setMsg('已儲存 ✓'); renderAll(); }
+  catch (err) { setMsg('儲存失敗：' + (err.code || '稍後再試'), true); }
+  finally { $('save').disabled = false; }
+};
+async function addAccount(name, kind) {
+  name = String(name || '').trim(); if (!name) return;
+  const acc = { id: 'a' + Date.now().toString(36), name, kind, liquid: kind === 'cash' || kind === 'invest', currency: 'TWD', opened_month: month, archived_month: null };
+  const list = S.accounts.concat([acc]);
+  try { await write('fin/accounts', { list }); S.accounts = list; $('accForm').hidden = true; $('aName').value = ''; renderAll(); } catch (err) { setMsg('帳戶沒存成功', true); }
+}
+$('accForm').onsubmit = e => { e.preventDefault(); addAccount($('aName').value, $('aKind').value); };
+async function archive(i) {
+  const list = S.accounts.map((a, k) => k === i ? Object.assign({}, a, { archived_month: month }) : a);
+  try { await write('fin/accounts', { list }); S.accounts = list; renderAll(); } catch (err) {}
+}
+$('saveRec').onclick = async () => { try { await write('fin/recurring', { items: S.recurring }); $('recMsg').textContent = '已儲存 ✓'; renderSettings(); } catch (e) { $('recMsg').textContent = '儲存失敗'; } };
+$('export').onclick = async () => {
+  const data = JSON.stringify({ exported_at: new Date().toISOString(), spec: 'SPEC_v0_1 r4', accounts: S.accounts, recurring: S.recurring, months: S.months }, null, 2);
+  const name = 'finance-' + new Date().toISOString().slice(0, 10) + '.json';
+  try {
+    const file = new File([data], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); $('dataMsg').textContent = '已備份'; return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    $('dataMsg').textContent = '已下載 ' + name;
+  } catch (e) { $('dataMsg').textContent = e && e.name === 'AbortError' ? '已取消' : '備份失敗'; }
+};
+$('delMonth').onclick = async () => {
+  if (!S.months[month]) { $('dataMsg').textContent = '這個月沒有存過'; return; }
+  if (!delArm) { delArm = true; $('dataMsg').textContent = '再按一次會永久刪除 ' + mname(month) + ' 的紀錄'; return; }
+  try { delete S.months[month]; persist(); loadDraft(); renderAll(); $('dataMsg').textContent = '已刪除'; } catch (e) { $('dataMsg').textContent = '刪除失敗'; }
+};
+
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || typeof j !== 'object' || !Array.isArray(j.accounts) || !Array.isArray(j.recurring) || typeof j.months !== 'object') throw 0;
+    if (!importArm) { importArm = j; $('dataMsg').textContent = '檔案裡有 ' + j.accounts.length + ' 個帳戶、' + Object.keys(j.months).length + ' 個月。會取代這支手機現有資料，再選一次同一個檔案確認。'; return; }
+    S = { accounts: j.accounts, recurring: j.recurring, months: j.months || {} }; persist(); importArm = null;
+    const ks = Object.keys(S.months).sort(); month = ks.length ? ks[ks.length - 1] : BASE; loadDraft(); renderAll();
+    $('dataMsg').textContent = '匯入完成';
+  } catch (err) { importArm = null; $('dataMsg').textContent = '這不是本 App 的資料檔'; }
+};
+let importArm = null;
+$('recForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('rName').value.trim(), amount = num($('rAmt').value);
+  if (!name || !(amount > 0)) { $('recMsg').textContent = '名稱和金額都要填'; return; }
+  const type = $('rType').value;
+  const it = { id: 'r' + Date.now().toString(36), name, type, group: type === 'income' ? '經常' : '固定', essential: type === 'expense' ? true : undefined, amount, freq: $('rFreq').value, from_month: month, to_month: null };
+  try { await write('fin/recurring', { items: S.recurring.concat([it]) }); $('rName').value = ''; $('rAmt').value = '';
+    if (!S.months[month]) { draft.flows.push(...E.recurringFor([it], month)); dirty = true; }
+    renderAll(); $('recMsg').textContent = '已加入，這個月起自動帶入'; } catch (err) { $('recMsg').textContent = '儲存失敗'; }
+};
+function start() {
+  try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) S = { accounts: j.accounts || [], recurring: j.recurring || [], months: j.months || {} }; }
+  catch (e) { setMsg('讀取手機資料失敗', true); }
+  const ks = Object.keys(S.months).sort(); if (ks.length) month = ks[ks.length - 1];
+  loadDraft(); renderAll();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+start();
+}
+</script>
+</body>
+</html>
