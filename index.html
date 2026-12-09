@@ -202,9 +202,24 @@ function live() {
 }
 function loadDraft() {
   const r = S.months[month];
-  draft = r ? JSON.parse(JSON.stringify({ balances: r.balances || {}, flows: r.flows || [] })) : { balances: {}, flows: E.recurringFor(S.recurring, month) };
+  draft = r ? JSON.parse(JSON.stringify({ balances: r.balances || {}, flows: r.flows || [], skip: r.skip || [] })) : { balances: {}, flows: [], skip: [] };
   dirty = false; delArm = false; leaveArm = false; setMsg('');
+  if (syncRecurring() && r) { dirty = true; setMsg('固定項目有更新，記得按儲存'); }
 }
+// 讓這個月的花費跟固定項目一致：缺的補上（這個月手動刪過的不補）、沒被手動改過的金額跟著更新、已停止的拿掉
+function syncRecurring() {
+  const want = E.recurringFor(S.recurring, month), skip = new Set(draft.skip || []), ids = new Set(want.map(w => w.recurring_id));
+  let changed = false;
+  for (const w of want) {
+    const f = draft.flows.find(x => x.recurring_id === w.recurring_id);
+    if (!f) { if (!skip.has(w.recurring_id)) { draft.flows.push(w); changed = true; } }
+    else if (f.status === 'estimated' && (f.amount !== w.amount || f.category !== w.category)) { Object.assign(f, { amount: w.amount, category: w.category, note: w.note }); changed = true; }
+  }
+  const n = draft.flows.length;
+  draft.flows = draft.flows.filter(f => !f.recurring_id || ids.has(f.recurring_id) || f.status !== 'estimated');
+  return changed || draft.flows.length !== n;
+}
+function afterRecurringChange() { if (syncRecurring()) { dirty = true; setMsg('這個月的花費已更新，記得按儲存'); } renderAll(); }
 function setMsg(t, err) { const m = $('saveMsg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
 
 function renderDisp() {
@@ -272,7 +287,7 @@ function renderFlows() {
   $('expList').innerHTML = exp.join('') || '<p class="empty">沒有花費</p>';
 }
 function renderSettings() {
-  $('recBody').innerHTML = S.recurring.map((r, i) => '<tr><td>' + esc(r.name) + '<div class="hint" style="margin:0">' + (r.type === 'income' ? '收入' : '花費') + '・' + (r.freq === 'weekly' ? '每週，月額 ' + fmt(E.weeklyToMonthly(r.amount)) : '每月') + '</div></td>' +
+  $('recBody').innerHTML = S.recurring.map((r, i) => r.to_month && r.to_month < month ? '' : '<tr><td>' + esc(r.name) + '<div class="hint" style="margin:0">' + (r.type === 'income' ? '收入' : '花費') + '・' + (r.freq === 'weekly' ? '每週，月額 ' + fmt(E.weeklyToMonthly(r.amount)) : '每月') + '</div></td>' +
     '<td class="r">' + amt('data-r="' + i + '"', r.amount, r.name + ' 金額') + '</td><td class="r" style="width:1%"><button class="' + (rdelArm === i ? 'chip on' : 'x') + '" data-rdel="' + i + '" aria-label="刪除 ' + esc(r.name) + '">' + (rdelArm === i ? '刪除？' : '✕') + '</button></td></tr>').join('') || '<tr><td class="empty">沒有固定項目</td></tr>';
   $('accBody').innerHTML = S.accounts.map((a, i) => '<tr><td>' + esc(a.name) + '<div class="hint" style="margin:0">' + esc(KIND[a.kind]) + '・從 ' + esc(mname(a.opened_month || BASE)) + (a.archived_month ? ' 到 ' + esc(mname(a.archived_month)) + ' 前' : '') + '</div></td><td class="r">' +
     (a.archived_month ? '已停用' : '<button class="chip" data-arch="' + i + '">從這個月起不用</button>') + '</td></tr>').join('') || '<tr><td class="empty">還沒有帳戶</td></tr>';
@@ -295,7 +310,7 @@ document.addEventListener('input', e => {
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.tab) showTab(t.dataset.tab);
-  else if (t.dataset.del) { draft.flows.splice(+t.dataset.del, 1); dirty = true; renderFlows(); recalc(); }
+  else if (t.dataset.del) { const f = draft.flows[+t.dataset.del]; if (f.recurring_id) draft.skip = (draft.skip || []).concat([f.recurring_id]); draft.flows.splice(+t.dataset.del, 1); dirty = true; renderFlows(); recalc(); }
   else if (t.dataset.ess) { const f = draft.flows[+t.dataset.ess]; f.essential = !f.essential; dirty = true; renderFlows(); recalc(); }
   else if (t.dataset.reg) { const f = draft.flows[+t.dataset.reg]; f.group = f.group === '非經常' ? '經常' : '非經常'; dirty = true; renderFlows(); recalc(); }
   else if (t.dataset.arch) archive(+t.dataset.arch);
@@ -331,7 +346,7 @@ $('save').onclick = async () => {
   const flows = draft.flows.filter(f => Number(f.amount) > 0);
   const balances = Object.assign({}, draft.balances); for (const a of activeAcc()) if (!balances[a.id]) balances[a.id] = { balance: null, status: 'missing' };
   const now = new Date().toISOString(), old = S.months[month];
-  const body = { balances, flows, created_at: (old && old.created_at) || now, updated_at: now };
+  const body = { balances, flows, skip: draft.skip || [], created_at: (old && old.created_at) || now, updated_at: now };
   try { $('save').disabled = true; await write('months/' + month, body); S.months[month] = body; draft.flows = JSON.parse(JSON.stringify(flows)); dirty = false; setMsg('已儲存 ✓'); renderAll(); }
   catch (err) { setMsg('儲存失敗：' + (err.code || '稍後再試'), true); }
   finally { $('save').disabled = false; }
@@ -348,16 +363,16 @@ async function delRecurring(i) {
   if (rdelArm !== i) { rdelArm = i; renderSettings(); $('recMsg').textContent = '再按一次「刪除？」確認。已存過的月份不受影響。'; return; }
   const it = S.recurring[i]; rdelArm = -1;
   try {
-    await write('fin/recurring', { items: S.recurring.filter((_, k) => k !== i) });
-    if (!S.months[month]) draft.flows = draft.flows.filter(f => f.recurring_id !== it.id);   // 還沒存的這個月，一起拿掉自動帶入的那筆
-    renderAll(); $('recMsg').textContent = '已刪除「' + it.name + '」';
+    const items = S.recurring.map((x, k) => k === i ? Object.assign({}, x, { to_month: E.prevMonth(month) }) : x);   // 從這個月起停止，以前的月份不動
+    await write('fin/recurring', { items });
+    afterRecurringChange(); $('recMsg').textContent = '「' + it.name + '」從 ' + mname(month) + ' 起停止';
   } catch (e) { $('recMsg').textContent = '刪除失敗'; }
 }
 async function archive(i) {
   const list = S.accounts.map((a, k) => k === i ? Object.assign({}, a, { archived_month: month }) : a);
   try { await write('fin/accounts', { list }); S.accounts = list; renderAll(); } catch (err) {}
 }
-$('saveRec').onclick = async () => { try { await write('fin/recurring', { items: S.recurring }); $('recMsg').textContent = '已儲存 ✓'; renderSettings(); } catch (e) { $('recMsg').textContent = '儲存失敗'; } };
+$('saveRec').onclick = async () => { try { await write('fin/recurring', { items: S.recurring }); afterRecurringChange(); $('recMsg').textContent = '已儲存 ✓'; } catch (e) { $('recMsg').textContent = '儲存失敗'; } };
 $('export').onclick = async () => {
   const data = JSON.stringify({ exported_at: new Date().toISOString(), spec: 'SPEC_v0_1 r4', accounts: S.accounts, recurring: S.recurring, months: S.months }, null, 2);
   const name = 'finance-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -393,8 +408,7 @@ $('recForm').onsubmit = async e => {
   const type = $('rType').value;
   const it = { id: 'r' + Date.now().toString(36), name, type, group: type === 'income' ? '經常' : '固定', essential: type === 'expense' ? true : undefined, amount, freq: $('rFreq').value, from_month: month, to_month: null };
   try { await write('fin/recurring', { items: S.recurring.concat([it]) }); $('rName').value = ''; $('rAmt').value = '';
-    if (!S.months[month]) { draft.flows.push(...E.recurringFor([it], month)); dirty = true; }
-    renderAll(); $('recMsg').textContent = '已加入，這個月起自動帶入'; } catch (err) { $('recMsg').textContent = '儲存失敗'; }
+    afterRecurringChange(); $('recMsg').textContent = '已加入，這個月起自動帶入'; } catch (err) { $('recMsg').textContent = '儲存失敗'; }
 };
 function start() {
   try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) S = { accounts: j.accounts || [], recurring: j.recurring || [], months: j.months || {} }; }
